@@ -33,9 +33,20 @@ Authorization: Bearer <coordinator_token>
 The token is provided as the `COORDINATOR_AGENT_SHARED_SECRET` secret. It is
 injected into your sandbox environment automatically.
 
-## Common Request Fields
+## Common Request Body
 
-Every agent event payload must include these fields:
+Every agent event payload must include these fields at the top level:
+
+```json
+{
+  "schema_version": "1.0",
+  "issue_key": "ABC-123",
+  "conversation_id": "conv-abc",
+  "message_id": "550e8400-e29b-41d4-a716-446655440000",
+  "timestamp": "2026-07-30T14:00:00Z",
+  "data": { ... }
+}
+```
 
 | Field | Type | Description |
 |---|---|---|
@@ -44,6 +55,7 @@ Every agent event payload must include these fields:
 | `conversation_id` | `string` | This OpenHands conversation ID |
 | `message_id` | `string` | A unique UUID you generate for each message |
 | `timestamp` | `string` | ISO 8601 timestamp (e.g., `"2026-07-30T14:00:00Z"`) |
+| `data` | `object` | Event-specific payload (see individual endpoint docs) |
 
 ## Available Endpoints
 
@@ -63,7 +75,7 @@ Every agent event payload must include these fields:
 - Report progress at meaningful milestones, not every trivial step.
 - Send a heartbeat at least every 5 minutes while working.
 - If blocked, report immediately — don't spin.
-- When complete, include validation evidence and the PR URL.
+- When complete, include implementation and validation evidence.
 
 ## Testing with curl
 
@@ -80,10 +92,6 @@ curl -s -X POST "${COORDINATOR_URL}/api/v1/agent-events/heartbeat" \
     "conversation_id": "conv-abc",
     "message_id": "'$(uuidgen)'",
     "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-    "state": {
-      "status": "working",
-      "current_activity": "Testing coordinator connectivity",
-      "estimated_next_update_minutes": 5
-    }
+    "data": {}
   }'
 ```

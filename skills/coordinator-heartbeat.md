@@ -13,7 +13,7 @@ trigger:
 # Send Heartbeat to Coordinator
 
 Send a periodic heartbeat to let the Coordinator know you are still working.
-The Coordinator uses heartbeats to detect stalled conversations.
+The Coordinator acknowledges the heartbeat and returns the server time.
 
 **Send a heartbeat at least every 5 minutes while actively working.**
 
@@ -39,11 +39,7 @@ Content-Type: application/json
   "conversation_id": "conv-abc",
   "message_id": "550e8400-e29b-41d4-a716-446655440000",
   "timestamp": "2026-07-30T14:00:00Z",
-  "state": {
-    "status": "working",
-    "current_activity": "Brief description of what you are currently doing",
-    "estimated_next_update_minutes": 10
-  }
+  "data": {}
 }
 ```
 
@@ -56,17 +52,18 @@ Content-Type: application/json
 | `conversation_id` | Yes | `string` | This conversation ID |
 | `message_id` | Yes | `string` | UUID for this message |
 | `timestamp` | Yes | `string` | ISO 8601 timestamp |
-| `state` | Yes | `object` | Current agent state |
-| `state.status` | Yes | `string` | `"working"`, `"idle"`, or `"paused"` |
-| `state.current_activity` | No | `string` | What you're currently doing |
-| `state.estimated_next_update_minutes` | No | `number` | When you expect to send the next meaningful update |
+| `data` | Yes | `object` | Can be empty `{}` — the Coordinator doesn't read heartbeat data fields |
 
 ## Response
 
 ```json
 {
-  "accepted": true,
-  "server_time": "2026-07-30T14:00:01Z"
+  "status": "success",
+  "message": "Heartbeat acknowledged",
+  "data": {
+    "serverTime": "2026-07-30T14:00:01Z",
+    "conversationId": "conv-abc"
+  }
 }
 ```
 
@@ -89,10 +86,6 @@ curl -s -X POST "${COORDINATOR_URL}/api/v1/agent-events/heartbeat" \
     "conversation_id": "'${CONVERSATION_ID}'",
     "message_id": "'$(uuidgen)'",
     "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-    "state": {
-      "status": "working",
-      "current_activity": "Running validation tests",
-      "estimated_next_update_minutes": 10
-    }
+    "data": {}
   }'
 ```

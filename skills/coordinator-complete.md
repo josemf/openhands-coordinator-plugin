@@ -18,8 +18,8 @@ human review. The Coordinator will move the Jira card to In Review, add the
 `ai-review-ready` label, assign the Software Architect, and post a handoff comment
 with your implementation evidence.
 
-**Only call this when you are truly done.** The Coordinator will not let you
-continue working on the conversation after marking complete.
+**Only call this when you are truly done.** The Coordinator will transition the
+card and you should not continue working after reporting complete.
 
 ## Endpoint
 
@@ -43,35 +43,12 @@ Content-Type: application/json
   "conversation_id": "conv-abc",
   "message_id": "550e8400-e29b-41d4-a716-446655440000",
   "timestamp": "2026-07-30T14:00:00Z",
-  "completion": {
+  "data": {
     "summary": "One-line summary of what was implemented",
-    "acceptance_criteria_results": [
-      {
-        "criterion": "The acceptance criterion text",
-        "status": "met",
-        "evidence": "Path to test file or description of how it was verified"
-      }
-    ],
-    "files_changed": [
-      {
-        "path": "src/services/example.ts",
-        "change_type": "modified",
-        "summary": "What changed in this file"
-      }
-    ],
-    "validation": [
-      {
-        "command": "yarn test",
-        "status": "passed",
-        "output_excerpt": "218 tests pass"
-      }
-    ],
-    "pull_request": {
-      "url": "https://github.com/org/repo/pull/123",
-      "branch": "ABC-123-feature-branch"
-    },
-    "known_limitations": [],
-    "follow_up_items": []
+    "implementation_evidence": "Markdown describing what you implemented and how the acceptance criteria were met",
+    "validation_evidence": "Markdown describing validation results (test output, commands run, etc.)",
+    "files_changed": "Markdown list of files changed and what changed in each",
+    "pr_url": "https://github.com/org/repo/pull/123"
   }
 }
 ```
@@ -85,48 +62,66 @@ Content-Type: application/json
 | `conversation_id` | Yes | `string` | This conversation ID |
 | `message_id` | Yes | `string` | UUID for this message |
 | `timestamp` | Yes | `string` | ISO 8601 timestamp |
-| `completion` | Yes | `object` | Completion details (see below) |
-| `completion.summary` | Yes | `string` | One-line summary of implementation |
-| `completion.acceptance_criteria_results` | Yes | `array` | List of `{criterion, status, evidence}` objects |
-| `completion.acceptance_criteria_results[].status` | Yes | `string` | `"met"`, `"partially_met"`, or `"not_met"` |
-| `completion.files_changed` | Yes | `array` | List of `{path, change_type, summary}` objects |
-| `completion.files_changed[].change_type` | Yes | `string` | `"added"`, `"modified"`, or `"deleted"` |
-| `completion.validation` | Yes | `array` | List of `{command, status, output_excerpt}` objects |
-| `completion.validation[].status` | Yes | `string` | `"passed"`, `"failed"`, or `"skipped"` |
-| `completion.pull_request` | No | `object` | `{url, branch}` — the PR you created |
-| `completion.known_limitations` | No | `array` | Known limitations or caveats |
-| `completion.follow_up_items` | No | `array` | Recommended follow-up work (separate tickets) |
+| `data` | Yes | `object` | Completion payload |
+| `data.summary` | No | `string` | One-line summary displayed in the Jira comment header |
+| `data.implementation_evidence` | **Yes** | `string` | Free-form Markdown describing implementation and how ACs were met |
+| `data.validation_evidence` | **Yes** | `string` | Free-form Markdown describing validation results |
+| `data.files_changed` | No | `string` | Free-form Markdown listing changed files |
+| `data.pr_url` | No | `string` | URL of the pull request you created |
+
+**Both `implementation_evidence` and `validation_evidence` are required.** The
+Coordinator will reject the request if either is missing.
+
+All evidence fields are **free-form Markdown strings**. You can structure them
+however makes the information clearest. The Coordinator writes them directly
+into Jira custom fields and posts them in the handoff comment.
+
+### Example data payload
+
+```json
+{
+  "data": {
+    "summary": "Implemented timeout regression coverage for checkout flow",
+    "implementation_evidence": "### What was implemented\n\nAdded a new test file `test/checkout-timeout.test.ts` that covers:\n\n- Timeout after 30s of inactivity\n- Graceful error message displayed to user\n- Retry button triggers a new checkout attempt\n\n### Acceptance criteria\n\n- AC1 (timeout behavior covered by tests): **Met** — `test/checkout-timeout.test.ts`\n- AC2 (error message is user-friendly): **Met** — message reads 'Checkout took too long, please try again'\n- AC3 (retry mechanism works): **Met** — retry button resets timer and re-initiates checkout",
+    "validation_evidence": "### Test results\n\n```\nyarn test -- checkout-timeout\n```\n\n```\nPASS  test/checkout-timeout.test.ts\n  checkout timeout\n    ✓ shows error message after 30s timeout (42ms)\n    ✓ retry button resets and re-initiates checkout (38ms)\n    ✓ cleanup timer on successful checkout (25ms)\n\nTests: 3 passed, 3 total\n```\n\n### Lint\n\n```\nyarn lint\n```\n\nNo errors.",
+    "files_changed": "- `test/checkout-timeout.test.ts` (added) — 3 test cases for timeout behavior\n- `src/checkout/timeout.ts` (added) — timeout handler with cleanup\n- `src/checkout/CheckoutPage.tsx` (modified) — integrated timeout component",
+    "pr_url": "https://github.com/org/repo/pull/123"
+  }
+}
+```
+
+## How the Coordinator Uses This
+
+The Coordinator:
+1. Writes your `implementation_evidence`, `validation_evidence`, `files_changed`, and `pr_url` to Jira custom fields
+2. Adds the `ai-review-ready` label
+3. Removes the `ai-running` label
+4. Moves the card to **In Review**
+5. Assigns the card to the Software Architect
+6. Posts a handoff Jira comment with all evidence blocks
 
 ## Response
 
 ```json
 {
-  "accepted": true,
-  "jira_status": "In Review",
-  "assigned_to": "software_architect",
-  "jira_comment_id": "10012"
+  "status": "success",
+  "message": "Card ABC-123 completed and handed off for review",
+  "data": {
+    "issueKey": "ABC-123",
+    "conversationId": "conv-abc",
+    "assignedToArchitect": true,
+    "prUrl": "https://github.com/org/repo/pull/123"
+  }
 }
 ```
 
-## Coordinator Behavior
-
-The Coordinator will:
-1. Update implementation evidence and validation evidence fields on the Jira card
-2. Store the PR URL
-3. Add the `ai-review-ready` label
-4. Remove the `ai-running` label
-5. Move the card to **In Review**
-6. Assign the card to the Software Architect
-7. Post a handoff comment with your completion summary
-
 ## Before Calling Complete
 
-Make sure you have:
-- [ ] Run all required validation commands and they pass
-- [ ] Created a pull request (if applicable)
-- [ ] Checked each acceptance criterion against your implementation
-- [ ] Documented any known limitations
-- [ ] Verified your changes don't break existing functionality
+- [ ] All validation commands pass (`yarn test`, `yarn lint`, `yarn typecheck`)
+- [ ] You created a pull request
+- [ ] Every acceptance criterion is addressed in `implementation_evidence`
+- [ ] You documented any known limitations or caveats
+- [ ] Your changes don't break existing functionality
 
 ## curl Example
 
@@ -140,23 +135,12 @@ curl -s -X POST "${COORDINATOR_URL}/api/v1/agent-events/complete" \
     "conversation_id": "'${CONVERSATION_ID}'",
     "message_id": "'$(uuidgen)'",
     "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-    "completion": {
-      "summary": "Implemented timeout regression coverage",
-      "acceptance_criteria_results": [
-        {"criterion": "Timeout behavior is covered by tests", "status": "met", "evidence": "test/timeout.test.ts"}
-      ],
-      "files_changed": [
-        {"path": "test/timeout.test.ts", "change_type": "added", "summary": "Added timeout regression test"}
-      ],
-      "validation": [
-        {"command": "yarn test", "status": "passed", "output_excerpt": "218 tests pass"}
-      ],
-      "pull_request": {
-        "url": "https://github.com/org/repo/pull/123",
-        "branch": "ABC-123-feature-branch"
-      },
-      "known_limitations": [],
-      "follow_up_items": []
+    "data": {
+      "summary": "Implemented timeout regression coverage for checkout flow",
+      "implementation_evidence": "Added test file covering timeout, error messaging, and retry. All ACs met.",
+      "validation_evidence": "3 tests pass. Lint clean.",
+      "files_changed": "- test/checkout-timeout.test.ts (added)\n- src/checkout/timeout.ts (added)\n- src/checkout/CheckoutPage.tsx (modified)",
+      "pr_url": "https://github.com/org/repo/pull/123"
     }
   }'
 ```

@@ -42,18 +42,9 @@ Content-Type: application/json
   "conversation_id": "conv-abc",
   "message_id": "550e8400-e29b-41d4-a716-446655440000",
   "timestamp": "2026-07-30T14:00:00Z",
-  "blocker": {
-    "category": "missing_context",
-    "summary": "Short description of the blocker",
-    "details": "Detailed explanation of what's blocking you and why",
-    "question_for_architect": "Specific question for the Software Architect to answer",
-    "evidence": [
-      {
-        "source": "code",
-        "reference": "src/services/module.ts:42",
-        "note": "The interface expects type A but the documentation shows type B"
-      }
-    ]
+  "data": {
+    "reason": "Acceptance criteria conflict with parent card",
+    "question": "Should the timeout be visible to users or silently retried?"
   }
 }
 ```
@@ -67,30 +58,51 @@ Content-Type: application/json
 | `conversation_id` | Yes | `string` | This conversation ID |
 | `message_id` | Yes | `string` | UUID for this message |
 | `timestamp` | Yes | `string` | ISO 8601 timestamp |
-| `blocker` | Yes | `object` | Blocker details (see below) |
-| `blocker.category` | Yes | `string` | One of: `"missing_context"`, `"scope_conflict"`, `"technical_constraint"`, `"external_dependency"`, `"insufficient_info"` |
-| `blocker.summary` | Yes | `string` | Short one-line description |
-| `blocker.details` | No | `string` | Detailed explanation |
-| `blocker.question_for_architect` | No | `string` | Specific question for the Architect |
-| `blocker.evidence` | No | `array` | List of `{source, reference, note}` objects |
+| `data` | Yes | `object` | Blocker payload |
+| `data.reason` | **Yes** | `string` | Why you are blocked — describe the problem clearly |
+| `data.question` | **Yes** | `string` | A specific, actionable question for the Software Architect to answer |
 
-## Response
+**Both `reason` and `question` are required.** The Coordinator will reject the
+request if either is missing.
 
-```json
-{
-  "accepted": true,
-  "jira_status": "Needs Feedback",
-  "assigned_to": "software_architect"
-}
+The `reason` should describe what is blocking you and why. The `question` should
+be a concrete question the Architect can answer to unblock you.
+
+## How the Coordinator Uses This
+
+The Coordinator builds a Jira comment:
+
+```
+🚫 **AI Blocked**
+
+**Reason:** Acceptance criteria conflict with parent card
+**Question:** Should the timeout be visible to users or silently retried?
+
+The AI agent has paused work on this card and needs your feedback.
 ```
 
 ## Coordinator Behavior
 
 The Coordinator will:
-1. Post your blocker details as a Jira comment
-2. Move the card to **Needs Feedback**
-3. Add the `ai-blocked` label
-4. Assign the card to the Software Architect
+1. Post your blocker as a Jira comment
+2. Add the `ai-blocked` label
+3. Remove the `ai-running` label
+4. Move the card to **Needs Feedback**
+5. Assign the card to the Software Architect
+
+## Response
+
+```json
+{
+  "status": "success",
+  "message": "Card ABC-123 handed off to Software Architect for feedback",
+  "data": {
+    "issueKey": "ABC-123",
+    "conversationId": "conv-abc",
+    "assignedToArchitect": true
+  }
+}
+```
 
 ## Common Blocker Scenarios
 
@@ -98,7 +110,6 @@ The Coordinator will:
 - **Scope conflict**: Acceptance criteria conflict with the task scope
 - **Technical constraint**: A dependency, tool, or environment issue prevents progress
 - **External dependency**: Waiting on another team, PR review, or external service
-- **Insufficient info**: Need Jira context you don't have (use `request-context` first)
 
 ## curl Example
 
@@ -112,12 +123,9 @@ curl -s -X POST "${COORDINATOR_URL}/api/v1/agent-events/blocked" \
     "conversation_id": "'${CONVERSATION_ID}'",
     "message_id": "'$(uuidgen)'",
     "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-    "blocker": {
-      "category": "missing_context",
-      "summary": "Acceptance criteria conflict with parent card",
-      "details": "This card requires behavior A but parent card ABC-100 describes behavior B",
-      "question_for_architect": "Should the timeout be visible to users or silently retried?",
-      "evidence": [{"source": "jira", "reference": "ABC-100", "note": "Parent card says silent retry"}]
+    "data": {
+      "reason": "Acceptance criteria conflict with parent card ABC-100",
+      "question": "Should the timeout be visible to users or silently retried?"
     }
   }'
 ```

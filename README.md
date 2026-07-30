@@ -14,11 +14,12 @@ comments, and manages workflow transitions.
 
 | Skill | Trigger Keywords | Purpose |
 |---|---|---|
-| `coordinator-overview` | coordinator, jira, report, agent events | Overview of all 5 coordinator endpoints, auth, and rules |
-| `coordinator-progress` | progress, update, status, milestone | Report work progress at milestones |
-| `coordinator-blocked` | blocked, stuck, cannot proceed, blocker | Report a blocker with evidence and questions |
-| `coordinator-complete` | complete, done, finished, ready for review | Report task completion with validation evidence |
+| `coordinator-overview` | coordinator, jira, report, agent events | Overview of all 5 endpoints, auth, data wrapper, and rules |
+| `coordinator-progress` | progress, update, status, milestone | Report work progress with optional percentage |
+| `coordinator-blocked` | blocked, stuck, cannot proceed, blocker | Report a blocker with reason and specific question |
+| `coordinator-complete` | complete, done, finished, ready for review | Report task completion with evidence in Markdown |
 | `coordinator-heartbeat` | heartbeat, still working, alive, ping | Send periodic keep-alive |
+| `coordinator-update-field` | update field, set field | Request Jira custom field updates on allowlisted fields |
 
 ## Usage
 
